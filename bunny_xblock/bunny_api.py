@@ -19,6 +19,7 @@ API docs: https://docs.bunny.net/reference/api-overview
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -27,6 +28,8 @@ from typing import Optional
 import requests
 
 from .models import BunnyConfiguration
+
+log = logging.getLogger(__name__)
 
 # --- Constants ----------------------------------------------------------------
 
@@ -449,24 +452,46 @@ def unsigned_embed_url(library_id: str, guid: str, extra_query: Optional[dict] =
     return f"{base}?{qs}" if qs else base
 
 
-def get_embed_url_for_video(guid: str, extra_query: Optional[dict] = None) -> Optional[str]:
+def get_embed_url_for_video(
+    guid: str,
+    extra_query: Optional[dict] = None,
+    library_id: Optional[str] = None,
+) -> Optional[str]:
     """
     Server-side: pick the right URL flavour for a given video.
 
-    Looks up the BunnyVideo row, loads the configured security key if any, and
+    Resolves the library id, loads the configured security key if any, and
     returns either a signed or unsigned embed URL. Returns ``None`` when the
-    BunnyVideo row doesn't exist — callers render an empty state.
+    video cannot be served from this deployment — callers render an empty state.
 
-    Errors during config load (BunnyNotConfiguredError, BunnyKeyUndecryptableError)
-    propagate to the caller, which has the context to decide whether to 503/500
-    or fall back silently. For renderer code paths we recommend a try/except
-    that downgrades to the unsigned URL when the security key is absent.
+    ``library_id`` is the caller's own copy, i.e. the XBlock field that travels
+    with the course in OLX. Pass it so imported courses render.
+
+    Config-load errors (BunnyNotConfiguredError, BunnyKeyUndecryptableError) are
+    caught here and downgraded to an unsigned URL; nothing propagates out.
     """
-    from .models import BunnyVideo  # local import to avoid app-loading order issues
+    from .models import BunnyVideo, LIBRARY_ID_RE  # local import: app-loading order
 
     try:
         row = BunnyVideo.objects.get(guid=guid)
     except BunnyVideo.DoesNotExist:
+        row = None
+
+    # The DB row is an authoring-time convenience, not the source of truth.
+    # OLX carries `guid` and `library_id` on the block itself, but NOT this
+    # row, so a course exported from one environment and imported into another
+    # has every video present in the XML and absent from the database. Falling
+    # back to the caller's library_id is what makes an imported course play;
+    # without it every video rendered the "not available yet" empty state.
+    #
+    # The fallback is validated because, unlike row.library_id, it is authored
+    # data arriving from an XML file. It lands unescaped in a URL *path*, where
+    # a `/` traverses, a `?` opens the query string early and a `#` truncates
+    # the whole signature into a fragment. Bunny library ids are numeric, so
+    # LIBRARY_ID_RE (already used on BunnyConfiguration) is the exact shape.
+    fallback_library_id = library_id if library_id and LIBRARY_ID_RE.match(library_id) else None
+    effective_library_id = (row.library_id if row else None) or fallback_library_id
+    if not effective_library_id:
         return None
 
     try:
@@ -474,8 +499,40 @@ def get_embed_url_for_video(guid: str, extra_query: Optional[dict] = None) -> Op
     except (BunnyNotConfiguredError, BunnyKeyUndecryptableError):
         # No usable config — fall back to unsigned. Will only play if Bunny
         # token auth is disabled, but that's better than blank space.
-        return unsigned_embed_url(row.library_id, guid, extra_query)
+        return unsigned_embed_url(effective_library_id, guid, extra_query)
+
+    # Token auth is per-library: `sign_embed_url` hashes cfg.security_key, which
+    # belongs to the CONFIGURED library. Signing a foreign library's video with
+    # it yields a token Bunny rejects, so never pretend otherwise.
+    if effective_library_id != cfg.library_id:
+        if row is None:
+            # No row and not our library: this deployment provably cannot serve
+            # the video. Keep the block's own "not available yet" copy rather
+            # than framing Bunny's 404 page inside the courseware.
+            log.warning(
+                "[bunny:embed] block points at a library this deployment is not configured for",
+                extra={
+                    "guid": guid,
+                    "block_library_id": effective_library_id,
+                    "configured_library_id": cfg.library_id,
+                },
+            )
+            return None
+        # A row exists, so the video WAS uploaded here, under a library the
+        # deployment has since moved away from. Serve it unsigned: a wrong-key
+        # token is worse than none if that old library has token auth off.
+        log.warning(
+            "[bunny:embed] stored video predates the current library, serving unsigned",
+            extra={
+                "guid": guid,
+                "row_library_id": effective_library_id,
+                "configured_library_id": cfg.library_id,
+            },
+        )
+        return unsigned_embed_url(effective_library_id, guid, extra_query)
 
     if cfg.security_key:
-        return sign_embed_url(row.library_id, guid, cfg.security_key, EMBED_TTL_SECONDS, extra_query)
-    return unsigned_embed_url(row.library_id, guid, extra_query)
+        return sign_embed_url(
+            effective_library_id, guid, cfg.security_key, EMBED_TTL_SECONDS, extra_query
+        )
+    return unsigned_embed_url(effective_library_id, guid, extra_query)

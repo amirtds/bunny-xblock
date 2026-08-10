@@ -102,6 +102,7 @@ class BunnyVideoXBlock(XBlock):
                 embed_url = bunny_api.get_embed_url_for_video(
                     self.guid,
                     extra_query={"autoplay": "false", "preload": "true", "responsive": "true"},
+                    library_id=self.library_id,
                 ) or ""
             except Exception as exc:  # pragma: no cover - defensive
                 log.warning(
@@ -113,7 +114,10 @@ class BunnyVideoXBlock(XBlock):
         # template uses str.format() (no jinja escaping) so a title containing
         # an unescaped `"` would break the surrounding attribute.
         safe_title = html.escape(self.title or "Bunny video", quote=True)
-        safe_embed = html.escape(embed_url, quote=True)
+        # `about:blank` when there is no video: an empty src resolves against
+        # the document base URL, so the hidden iframe would load the whole unit
+        # page into itself.
+        safe_embed = html.escape(embed_url or "about:blank", quote=True)
 
         # Pre-compute the inline display:none on whichever pane isn't active —
         # the v0.1 `[hidden]` attribute approach was getting outweighed by host
@@ -150,6 +154,7 @@ class BunnyVideoXBlock(XBlock):
                 embed_url = bunny_api.get_embed_url_for_video(
                     self.guid,
                     extra_query={"autoplay": "false", "preload": "false", "responsive": "true"},
+                    library_id=self.library_id,
                 ) or ""
             except Exception as exc:  # pragma: no cover
                 log.warning(
@@ -161,7 +166,10 @@ class BunnyVideoXBlock(XBlock):
         # str.format() so values that flow into HTML attributes must be safe.
         safe_title = html.escape(self.title or "", quote=True)
         safe_poster = html.escape(self.thumbnail_url or "", quote=True)
-        safe_embed = html.escape(embed_url, quote=True)
+        # `about:blank` when there is no video: an empty src resolves against
+        # the document base URL, so the hidden iframe would load the whole unit
+        # page into itself.
+        safe_embed = html.escape(embed_url or "about:blank", quote=True)
         rendered = _resource("templates/bunny_xblock/author_view.html").format(
             self=self,
             state=state,
