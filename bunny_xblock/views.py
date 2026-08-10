@@ -27,6 +27,7 @@ import time
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -285,7 +286,10 @@ class CaptionsView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsStaffUser]
-    parser_classes = []
+    # Must be declared. An empty list means DRF has NO parser to negotiate with,
+    # so `request.FILES` raises UnsupportedMediaType and every upload 415s before
+    # any of the validation below runs.
+    parser_classes = [MultiPartParser, FormParser]
 
     ALLOWED_VTT = {"text/vtt", "text/plain", "application/octet-stream", ""}
     MAX_BYTES = 1 * 1024 * 1024  # 1 MB — VTT is text, this is plenty
@@ -506,7 +510,9 @@ class ThumbnailView(APIView):
     """
 
     permission_classes = [IsAuthenticated, IsStaffUser]
-    parser_classes = []  # let DRF auto-negotiate (multipart)
+    # See CaptionsView: an empty parser list is not "auto-negotiate", it is
+    # "no parsers", which 415s every request carrying a body.
+    parser_classes = [MultiPartParser, FormParser]
 
     ALLOWED_MIME = {"image/jpeg", "image/png", "image/webp"}
     MAX_BYTES = 5 * 1024 * 1024  # 5 MB
