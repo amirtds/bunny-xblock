@@ -42,14 +42,19 @@ class BunnyXBlockAppConfig(AppConfig):
                 "relative_path": "urls",
             },
         },
-        # Apply settings/common.py during settings load (e.g. to extend
-        # CSP_FRAME_SRC so the iframe.mediadelivery.net iframe is allowed).
+        # Settings hooks. `common` covers django-csp, which Open edX does not
+        # ship; `production` is where Open edX's own CSP_STATIC_ENFORCE finally
+        # exists, because it arrives from the deployment YAML after the common
+        # stage has run. Registering only `common` makes the CSP patch a
+        # guaranteed no-op.
         "settings_config": {
             "lms.djangoapp": {
                 "common": {"relative_path": "settings.common"},
+                "production": {"relative_path": "settings.production"},
             },
             "cms.djangoapp": {
                 "common": {"relative_path": "settings.common"},
+                "production": {"relative_path": "settings.production"},
             },
         },
     }

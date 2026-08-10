@@ -1,30 +1,38 @@
 """
-Settings hook applied by Open edX's plugin loader (see apps.py `plugin_app`).
+Common settings hook applied by Open edX's plugin loader (see apps.py).
 
-Adds `iframe.mediadelivery.net` to `CSP_FRAME_SRC` so the Bunny Stream embed
-iframe isn't blocked on instances that enforce Content Security Policy.
+Open edX's own CSP settings are not available at this stage: they come from the
+deployment YAML during PRODUCTION settings load. That patching therefore lives
+in `settings/production.py`.
 
-Stays a no-op on instances without a CSP setting — most Open edX deployments
-don't ship strict CSP by default, so this only kicks in where it's needed.
+What remains here is the django-csp path, for the rare deployment that has
+added django-csp itself. Open edX does not ship it, so on a stock install this
+is a no-op by design rather than by accident.
 """
 
-BUNNY_EMBED_HOST = "https://iframe.mediadelivery.net"
+from ._csp import BUNNY_CDN_HOST, BUNNY_EMBED_HOST, BUNNY_UPLOAD_HOST
+
+_DJANGO_CSP_DIRECTIVES = (
+    ("CSP_FRAME_SRC", BUNNY_EMBED_HOST),
+    ("CSP_CONNECT_SRC", BUNNY_UPLOAD_HOST),
+    ("CSP_IMG_SRC", BUNNY_CDN_HOST),
+)
 
 
 def plugin_settings(settings):  # pragma: no cover — side-effect on a settings module
     """
-    Open edX calls this with the live settings module. We only need to extend
-    CSP_FRAME_SRC if it exists; everything else this XBlock needs is wired
-    via INSTALLED_APPS and url_config, both of which Open edX handles for us.
-    """
-    existing = getattr(settings, "CSP_FRAME_SRC", None)
-    if existing is None:
-        # No CSP setting in this deployment; nothing to do.
-        return
+    Extend django-csp's per-directive settings when they exist.
 
-    if isinstance(existing, (list, tuple)):
-        if BUNNY_EMBED_HOST not in existing:
-            settings.CSP_FRAME_SRC = list(existing) + [BUNNY_EMBED_HOST]
-    elif isinstance(existing, set):
-        existing.add(BUNNY_EMBED_HOST)
-    # else: unrecognised shape — leave alone rather than break the boot.
+    Only touches directives the deployment already defines, so an operator who
+    never configured django-csp is left exactly as they were.
+    """
+    for name, host in _DJANGO_CSP_DIRECTIVES:
+        existing = getattr(settings, name, None)
+        if existing is None:
+            continue
+        if isinstance(existing, (list, tuple)):
+            if host not in existing:
+                setattr(settings, name, list(existing) + [host])
+        elif isinstance(existing, set):
+            existing.add(host)
+        # else: unrecognised shape — leave alone rather than break the boot.
