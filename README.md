@@ -85,6 +85,15 @@ Hot-linking the URL from another origin returns 401 (when Token Authentication i
 - Webhook auth is URL-token-only (Bunny Stream doesn't sign payloads), with library-mismatch and lifecycle-regression guards to mitigate URL leaks.
 - Django app auto-discovered via `lms.djangoapp` / `cms.djangoapp` entry points (Open edX `edx_django_utils.plugins`).
 
+## Commercial support and managed hosting
+
+This XBlock is free and works standalone with any Bunny.net account. If you would
+rather not operate Open edX yourself, Cubite runs managed Open edX: named-release
+upgrades, security patching, SSO, and platform engineering.
+
+- Managed Open edX: https://cubite.io/services/managed-open-edx
+- Talk to a senior Open edX engineer: https://cubite.io/contact
+
 ## License
 
 Apache-2.0. See `LICENSE`.
