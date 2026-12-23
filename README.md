@@ -2,7 +2,7 @@
 
 Open edX XBlock that embeds [Bunny.net Stream](https://bunny.net/stream/) videos with **Token Authentication**, direct-to-Bunny TUS upload from Studio, and encoding-status webhooks.
 
-> Status: 0.1.0 — early. Issues / PRs welcome at https://github.com/amirtds/bunny-xblock.
+> Status: 0.1.1, early. Issues / PRs welcome at https://github.com/amirtds/bunny-xblock.
 
 ## Compatibility
 

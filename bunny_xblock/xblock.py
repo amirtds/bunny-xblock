@@ -18,8 +18,8 @@ import html
 import json
 import logging
 import os
+import pkgutil
 
-import pkg_resources
 from web_fragments.fragment import Fragment
 from webob import Response
 from xblock.core import XBlock
@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 
 def _resource(path: str) -> str:
     """Load a packaged template / static file as text."""
-    return pkg_resources.resource_string(__name__, path).decode("utf-8")
+    return pkgutil.get_data(__package__, path).decode("utf-8")
 
 
 VIDEO_STYLE_CHOICES = ("default", "rounded", "padded", "cinema", "compact")
